@@ -1,0 +1,77 @@
+# Fabrique la carte LocalTruck de la Bretagne (et de la Loire-Atlantique) à partir des données OpenStreetMap,
+# puis la met en ligne sur GitHub Pages. Tourne le 2 de chaque mois, ou à la demande.
+name: Carte de Bretagne
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 2 * *'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: carte
+  cancel-in-progress: false
+
+env:
+  ZONE: '-5.25,46.8,-0.9,48.95'   # ouest, sud, est, nord
+
+jobs:
+  carte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Données OpenStreetMap (Bretagne + Pays de la Loire)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          curl -sSfL -o bzh.osm.pbf https://download.geofabrik.de/europe/france/bretagne-latest.osm.pbf
+          curl -sSfL -o pdl.osm.pbf https://download.geofabrik.de/europe/france/pays-de-la-loire-latest.osm.pbf
+          osmium merge bzh.osm.pbf pdl.osm.pbf -o zone.osm.pbf --overwrite
+          ls -lh *.pbf
+
+      - name: Fabrication des tuiles
+        run: |
+          curl -sSfL -o planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar
+          java -Xmx12g -jar planetiler.jar --osm-path=zone.osm.pbf --download --bounds="$ZONE" \
+            --maxzoom=14 --exclude_layers=poi,housenumber,aerodrome_label,mountain_peak \
+            --output=carte.mbtiles --force
+          ls -lh carte.mbtiles
+
+      - name: Tuiles en fichiers + polices
+        run: |
+          python3 outils/extraire.py carte.mbtiles site/tuiles
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/protomaps/basemaps-assets polices-src
+          (cd polices-src && git sparse-checkout set "fonts/Noto Sans Regular" "fonts/Noto Sans Medium" "fonts/Noto Sans Italic")
+          mkdir -p site/polices && cp -r polices-src/fonts/* site/polices/
+          cp -r page/* site/
+          date -u +%Y-%m-%d > site/version.txt
+          du -sh site site/tuiles site/polices
+          find site -type f | wc -l
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Garder le dépôt actif (sinon GitHub suspend la tâche mensuelle)
+        run: |
+          cp site/version.txt derniere-carte.txt
+          git config user.name edernhuon
+          git config user.email edernhuon@users.noreply.github.com
+          git add derniere-carte.txt
+          git diff --cached --quiet || (git commit -q -m "Carte du $(cat derniere-carte.txt)" && git push -q)
