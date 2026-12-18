@@ -1,6 +1,6 @@
 ﻿# Télécharge sur le PC les données IGN (BD TOPO des départements, Admin Express) et Natural Earth, dernière édition.
 # Les fichiers se téléchargent en parallèle ; un téléchargement interrompu reprend où il s'était arrêté.
-# Usage : powershell -File telecharger.ps1 -Dossier C:\Users\edern\Desktop\LOCALTRUCK\carte-donnees
+# Usage : powershell -File telecharger.ps1 -Dossier "$env:USERPROFILE\Desktop\LOCALTRUCK\carte-donnees"
 param([string]$Dossier = "$PSScriptRoot\..\..\carte-donnees", [string[]]$Deps = @('022', '029', '035', '044', '056'))
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Dossier | Out-Null

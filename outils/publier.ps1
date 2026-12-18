@@ -1,6 +1,6 @@
 ﻿# LocalTruck – met en ligne la carte fabriquée par fabriquer.ps1 (dossier « site ») sur GitHub Pages,
 # en remplaçant entièrement la branche gh-pages du dépôt localtruck-carte (aucun historique gardé : seulement les tuiles finies).
-# À lancer seulement après le feu vert d'Edern. Les données brutes de l'IGN restent sur le PC.
+# À lancer seulement après validation de la nouvelle carte. Les données brutes de l'IGN restent sur le PC.
 # Réglage unique de GitHub Pages (source = branche gh-pages, dossier /) : voir le cahier des charges, 3.33.
 param(
   [string]$Site = "$env:USERPROFILE\Desktop\LOCALTRUCK\carte-donnees\site",
