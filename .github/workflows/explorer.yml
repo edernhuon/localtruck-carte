@@ -1,0 +1,67 @@
+# Regarde le contenu des données IGN (BD TOPO, Admin Express) pour préparer la carte. À la demande seulement.
+name: Explorer les données IGN
+
+on:
+  workflow_dispatch:
+    inputs:
+      dep:
+        description: 'Département'
+        default: '029'
+
+jobs:
+  explorer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Outils
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin p7zip-full > /dev/null
+          apt-cache policy tippecanoe | head -3
+          ogrinfo --version
+
+      - name: BD TOPO
+        run: |
+          ID=$(curl -sSf "https://data.geopf.fr/telechargement/resource/BDTOPO?zone=D${{ inputs.dep }}&format=GPKG&limit=100" \
+            | grep -o "BDTOPO_[0-9-]*_TOUSTHEMES_GPKG_LAMB93_D${{ inputs.dep }}_[0-9-]*" | sort -u | awk -F_ '{print $NF" "$0}' | sort | tail -1 | cut -d' ' -f2)
+          echo "Édition : $ID"
+          curl -sSfL -o bdtopo.7z "https://data.geopf.fr/telechargement/download/BDTOPO/$ID/$ID.7z"
+          7z x -y -obdtopo bdtopo.7z > /dev/null
+          find bdtopo -name '*.gpkg' -exec ls -lh {} \;
+
+      - name: Couches et champs
+        run: |
+          G=$(find bdtopo -name '*.gpkg' | head -1)
+          ogrinfo -ro -q "$G" | sed 's/^/  /'
+          for L in troncon_de_route troncon_de_voie_ferree batiment surface_hydrographique troncon_hydrographique cours_d_eau zone_de_vegetation terrain_de_sport cimetiere zone_d_activite_ou_d_interet zone_d_habitation commune lieu_dit_non_habite detail_orographique; do
+            echo "=== $L"; ogrinfo -ro -so "$G" "$L" 2>/dev/null | grep -E '^[a-z_0-9]+: |Feature Count' | tr '\n' ';' | cut -c1-1500; echo
+          done
+
+      - name: Valeurs utiles
+        run: |
+          G=$(find bdtopo -name '*.gpkg' | head -1)
+          q() { echo "--- $1"; ogrinfo -ro -q -dialect SQLite -sql "$1" "$G" | grep -E '= ' | paste -sd' ' | sed 's/  */ /g' | cut -c1-3000; echo; }
+          q "SELECT nature, count(*) n FROM troncon_de_route GROUP BY nature ORDER BY n DESC"
+          q "SELECT importance, count(*) n FROM troncon_de_route GROUP BY importance ORDER BY importance"
+          q "SELECT position_par_rapport_au_sol p, count(*) n FROM troncon_de_route GROUP BY p"
+          q "SELECT nature, importance, nom_collaboratif_gauche, cpx_numero FROM troncon_de_route WHERE importance IN ('1','2') LIMIT 6"
+          q "SELECT nature, count(*) n FROM troncon_de_voie_ferree GROUP BY nature ORDER BY n DESC"
+          q "SELECT nature, count(*) n FROM zone_de_vegetation GROUP BY nature ORDER BY n DESC"
+          q "SELECT nature, count(*) n FROM surface_hydrographique GROUP BY nature ORDER BY n DESC"
+          q "SELECT nature, count(*) n FROM zone_d_habitation GROUP BY nature ORDER BY n DESC"
+          q "SELECT nature, count(*) n FROM zone_d_activite_ou_d_interet GROUP BY nature ORDER BY n DESC LIMIT 40"
+          q "SELECT categorie, count(*) n FROM zone_d_activite_ou_d_interet GROUP BY categorie ORDER BY n DESC"
+          q "SELECT nature, count(*) n FROM batiment GROUP BY nature ORDER BY n DESC"
+          q "SELECT nature, count(*) n FROM terrain_de_sport GROUP BY nature ORDER BY n DESC"
+          q "SELECT toponyme, nature, importance FROM zone_d_habitation WHERE toponyme IS NOT NULL LIMIT 8"
+
+      - name: Admin Express
+        run: |
+          ID=$(curl -sSf "https://data.geopf.fr/telechargement/resource/ADMIN-EXPRESS-COG?zone=FXX&format=GPKG&limit=100" \
+            | grep -o "ADMIN-EXPRESS-COG_[0-9-]*__GPKG_LAMB93_FXX_[0-9-]*" | sort -u | awk -F_ '{print $NF" "$0}' | sort | tail -1 | cut -d' ' -f2)
+          echo "Édition : $ID"
+          curl -sSfL -o ae.7z "https://data.geopf.fr/telechargement/download/ADMIN-EXPRESS-COG/$ID/$ID.7z"
+          7z x -y -oae ae.7z > /dev/null
+          A=$(find ae -name '*.gpkg' | head -1); ls -lh "$A"
+          ogrinfo -ro -q "$A"
+          for L in commune chflieu_commune departement region; do echo "=== $L"; ogrinfo -ro -so "$A" "$L" 2>/dev/null | grep -E '^[a-z_0-9]+: |Feature Count' | tr '\n' ';'; echo; done
+          ogrinfo -ro -q -sql "SELECT nom, population, code_insee FROM commune WHERE code_insee IN ('29019','35238','44109')" "$A" | grep -E '= '
