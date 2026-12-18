@@ -1,0 +1,145 @@
+# LocalTruck – schéma de NOTRE carte (cahier 3.33) : tuiles vectorielles fabriquées par Planetiler
+# à partir de carte.gpkg, préparé par preparer.py depuis les données publiques de l'IGN (BD TOPO, Admin Express)
+# et Natural Earth (domaine public). Aucune donnée OpenStreetMap.
+# Noms des couches et classes : ceux qu'attend le style de l'appli (src/renderer/js/map-style.js).
+schema_name: LocalTruck
+schema_description: Carte LocalTruck (données IGN)
+attribution: LocalTruck
+args:
+  minzoom: 0
+  maxzoom: 14
+  prepa:
+    description: GeoPackage préparé par preparer.py
+    default: carte.gpkg
+
+sources:
+  lt:
+    type: geopackage
+    local_path: '${ args.prepa }'
+    projection: EPSG:4326
+
+definitions:
+  attributes:
+    - &class
+      key: class
+    - &name
+      key: name
+      include_when:
+        name: __any__
+
+layers:
+  - id: water
+    features:
+      - source: lt
+        geometry: polygon
+        include_when:
+          '${ feature.source_layer }': [mer_bas, mer_haut, eau]
+        min_zoom: '${ int(feature.tags.mz) }'
+        max_zoom: '${ int(feature.tags.xz) }'
+        attributes:
+          - *class
+
+  - id: landcover
+    features:
+      - source: lt
+        geometry: polygon
+        include_when:
+          '${ feature.source_layer }': vegetation
+        min_zoom: '${ int(feature.tags.mz) }'
+        attributes:
+          - *class
+
+  - id: landuse
+    features:
+      - source: lt
+        geometry: polygon
+        include_when:
+          '${ feature.source_layer }': usages
+        min_zoom: '${ int(feature.tags.mz) }'
+        attributes:
+          - *class
+
+  - id: park
+    features:
+      - source: lt
+        geometry: polygon
+        include_when:
+          '${ feature.source_layer }': parcs
+        min_zoom: '${ int(feature.tags.mz) }'
+
+  - id: waterway
+    features:
+      - source: lt
+        geometry: line
+        include_when:
+          '${ feature.source_layer }': cours_eau
+        min_zoom: '${ int(feature.tags.mz) }'
+
+  - id: building
+    features:
+      - source: lt
+        geometry: polygon
+        include_when:
+          '${ feature.source_layer }': batiments
+        min_zoom: 13
+
+  - id: transportation
+    features:
+      - source: lt
+        geometry: line
+        include_when:
+          '${ feature.source_layer }': [routes, rail]
+        min_zoom: '${ int(feature.tags.mz) }'
+        attributes:
+          - *class
+          - key: brunnel
+            include_when:
+              brunnel: __any__
+    tile_post_process:
+      merge_line_strings:
+        min_length: 0.5
+        tolerance: 0.4
+        buffer: 4
+
+  - id: transportation_name
+    features:
+      - source: lt
+        geometry: line
+        include_when:
+          __all__:
+            '${ feature.source_layer }': routes
+            name: __any__
+        min_zoom: 12
+        attributes:
+          - *class
+          - *name
+    tile_post_process:
+      merge_line_strings:
+        min_length: 0
+        tolerance: 0.4
+        buffer: 8
+
+  - id: place
+    features:
+      - source: lt
+        geometry: point
+        include_when:
+          '${ feature.source_layer }': lieux
+        min_zoom: '${ int(feature.tags.mz) }'
+        max_zoom: '${ int(feature.tags.xz) }'
+        attributes:
+          - *class
+          - *name
+          - key: rank
+            tag_value: rang
+            type: integer
+
+  - id: water_name
+    features:
+      - source: lt
+        geometry: point
+        include_when:
+          '${ feature.source_layer }': noms_mer
+        min_zoom: '${ int(feature.tags.mz) }'
+        attributes:
+          - *name

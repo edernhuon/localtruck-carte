@@ -1,0 +1,6 @@
+# Fichiers de travail de la fabrication de la carte (restent sur le PC)
+data/
+site/
+*.gpkg
+*.mbtiles
+.claude/
